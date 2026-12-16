@@ -1,0 +1,5 @@
+happlay
+.venv/
+__pycache__/
+*.wav
+*.sched

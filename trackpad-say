@@ -1,0 +1,5 @@
+#!/bin/zsh
+# trackpad-say "text" [analyze.py options: -v voice, -r wpm, -m sine|pulse, --gain]
+dir=${0:A:h}
+text=$1; shift
+"$dir/.venv/bin/python" -W ignore "$dir/analyze.py" "$@" -- "$text" 2>/dev/null | "$dir/happlay"
