@@ -20,18 +20,30 @@ It's a robotic, whistly voice. You can follow it best when you already know the 
 ```sh
 ./trackpad-say "text"                 # sine-wave speech (default)
 ./trackpad-say "text" -r 90           # slower (words per minute, default 110)
-./trackpad-say "text" -v Samantha     # a different macOS voice as the source
-./trackpad-say "text" -m pulse        # formant bursts once per voice pitch cycle
+./trackpad-say "text" -v Samantha     # a different macOS voice as the source (default Fred)
+./trackpad-say "text" --word-gap 150  # short silence between words
 ./trackpad-say "text" --gain 0.7      # quieter, less distortion
 ```
+
+Other modes and knobs, mostly for experiments:
+
+| Option | Meaning |
+|---|---|
+| `-m pulse` | Formant bursts once per voice pitch cycle |
+| `-m vocoder` | 11 fixed-frequency bands (scores well offline, sounds worse on the trackpad) |
+| `--formants 3` | 3 sine tones instead of 4 |
+| `--tracker greedy` | Frame-by-frame formant tracker instead of the Viterbi one |
+| `--eq 0..1` | How much to flatten the trackpad's response (default 0.5) |
+| `--flat-noise` | Uniform hiss for consonants instead of hiss shaped by the speech |
 
 ## How it works
 
 1. macOS `say` renders the text to 16 kHz audio.
-2. `analyze.py` finds, every 10 ms: loudness, voicing, pitch and the first three formants (the resonant frequencies that make "ah" sound different from "ee"), using LPC.
-3. Voiced sounds become three sine tones that follow the formants (sine-wave speech). Hiss sounds (s, f, sh) become bursts of short random high tones.
-4. Every tone is pre-equalized with a measured curve of the trackpad's loudness per frequency.
-5. `happlay` builds every burst ahead of time, then sends them to the trackpad on schedule.
+2. `analyze.py` finds, every 10 ms: loudness, voicing, pitch and LPC formant candidates (the resonant frequencies that make "ah" sound different from "ee").
+3. A Viterbi tracker picks the first four formants across the whole sentence, preferring narrow, plausible and smoothly moving resonances. That avoids the frame-by-frame jumps that garble words.
+4. Voiced sounds become four sine tones that follow the formants (sine-wave speech). Hiss sounds become short high tones drawn from that moment's own spectrum, so "s", "sh" and "f" sound different.
+5. Every tone gets half of the correction from a measured curve of the trackpad's loudness per frequency.
+6. `happlay` builds every burst ahead of time, then sends them to the trackpad on schedule.
 
 ## The private API
 
@@ -76,6 +88,22 @@ ffmpeg -f avfoundation -i ":0" -t 14 -ac 1 -ar 48000 sweep.wav & sleep 0.4
 ```
 
 Paste the printed `RESP_HZ` / `RESP_DB` into `analyze.py`. Your terminal app needs microphone permission.
+
+## Evaluating changes
+
+```sh
+make eval-deps
+.venv/bin/python eval/simulate.py [analyze.py options]       # offline, seconds per sentence
+.venv/bin/python eval/evaluate.py NAME -- [analyze.py options]   # real trackpad + mic
+```
+
+Both score 6 test sentences with Whisper: **gain** is how much the audio raises the log-probability of the true words above hearing silence (clean speech about +5.6, noise about 0), plus word accuracy. `evaluate.py` also reports STOI.
+
+What tuning showed:
+
+- The offline simulator is good for comparing analysis changes (formant tracker, consonants): the Viterbi tracker moved gain from +2.6 to +3.0, a 4th tone to +3.2, shaped consonants to +3.6.
+- It does not predict the trackpad for big design changes. The 11-band vocoder scored +4.5 offline but sounded worse on the trackpad. Natural source voices (Eddy, Samantha) scored higher offline, but Fred sounded clearer.
+- macOS processes the built-in mic and suppresses steady tones as background noise (speaker tones stepped down 6 dB at a time recorded as −9, then −28 dB). So mic-based scores and level measurements understate quiet steady sounds, including the calibration curve. Final calls were made by ear.
 
 ## Limits
 

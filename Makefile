@@ -14,3 +14,8 @@ clean:
 	rm -rf happlay .venv
 
 .PHONY: all clean
+
+eval-deps: .venv
+	.venv/bin/pip install -q -r eval/requirements.txt
+
+.PHONY: eval-deps

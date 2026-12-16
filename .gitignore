@@ -3,3 +3,5 @@ happlay
 __pycache__/
 *.wav
 *.sched
+eval/results.jsonl
+eval/room_noise.wav
